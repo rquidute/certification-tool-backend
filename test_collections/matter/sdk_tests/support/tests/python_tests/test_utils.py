@@ -39,6 +39,7 @@ from ...python_testing.models.utils import (
     commission_device,
     generate_command_arguments,
     handle_logs,
+    remove_stale_test_output_file,
     should_perform_new_commissioning,
 )
 from ...sdk_container import DOCKER_PAA_CERTS_PATH, SDKContainer
@@ -1266,3 +1267,34 @@ def test_container_logs_enabled_defers_to_env_when_th_config_none() -> None:
     ) as mock_settings:
         mock_settings.ENABLE_CONTAINER_LOGS = False
         assert _container_logs_enabled(config) is False
+
+
+_UTILS_MODULE = (
+    "test_collections.matter.sdk_tests.support.python_testing.models.utils"
+)
+
+
+def test_remove_stale_test_output_file_removes_leftover(tmp_path) -> None:  # type: ignore
+    output_file = tmp_path / "test_output.txt"
+    output_file.write_text("output of a previous run")
+
+    with mock.patch(f"{_UTILS_MODULE}._test_output_file_path") as path_mock:
+        path_mock.return_value = output_file
+        remove_stale_test_output_file(mock.MagicMock())
+
+    assert not output_file.exists()
+
+
+def test_remove_stale_test_output_file_missing_file_is_ok(tmp_path) -> None:  # type: ignore
+    with mock.patch(f"{_UTILS_MODULE}._test_output_file_path") as path_mock:
+        path_mock.return_value = tmp_path / "test_output.txt"
+        remove_stale_test_output_file(mock.MagicMock())
+
+
+def test_remove_stale_test_output_file_warns_on_os_error(tmp_path) -> None:  # type: ignore
+    logger = mock.MagicMock()
+    with mock.patch(f"{_UTILS_MODULE}._test_output_file_path") as path_mock:
+        path_mock.return_value.unlink.side_effect = PermissionError("denied")
+        remove_stale_test_output_file(logger)
+
+    logger.warning.assert_called_once()
